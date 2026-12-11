@@ -298,12 +298,8 @@ fn split_repo_units(body: &str) -> Vec<Unit> {
 
     let mut units = Vec::new();
     for (path, content) in &docs {
-        // 仓库自身的说明与建设文档不是学习内容
-        if path.ends_with("README.md")
-            || path.starts_with("docs/")
-            || path.starts_with(".github/")
-            || path.starts_with("assets/")
-        {
+        // 只跳过仓库自身的说明文件；docs/ 这种目录往往就是正文，不能整目录丢掉
+        if is_repo_noise(path) || path == "README.md" {
             continue;
         }
         let dir = path.split('/').next().unwrap_or("");
@@ -501,6 +497,20 @@ fn github_repo(url: &str) -> Option<String> {
     Some(format!("{owner}/{repo}"))
 }
 
+/// 仓库里与学习正文无关的文件：模板、资源目录、许可证等。
+fn is_repo_noise(path: &str) -> bool {
+    let lower = path.to_lowercase();
+    let name = lower.rsplit('/').next().unwrap_or(&lower);
+    lower.starts_with(".github/")
+        || lower.starts_with(".gitlab/")
+        || lower.starts_with("assets/")
+        || lower.starts_with("images/")
+        || lower.starts_with("static/")
+        || name.starts_with("license")
+        || name.starts_with("changelog")
+        || name.starts_with("code_of_conduct")
+}
+
 /// 把一个 GitHub 仓库里的 Markdown 文档全部抓下来，合成一份材料。
 ///
 /// 仓库首页本身只有一份 README，直接交给模型只能拆出几个知识点；
@@ -532,6 +542,7 @@ pub async fn from_github_repo(
                 .filter(|node| node["type"] == "blob")
                 .filter_map(|node| node["path"].as_str())
                 .filter(|path| path.ends_with(".md"))
+                .filter(|path| !is_repo_noise(path))
                 .map(|path| path.to_string())
                 .collect()
         })
